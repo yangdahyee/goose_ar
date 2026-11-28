@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import {
-  GO_STOP_DISTANCE_M, LOOK_ANGLE_RAD, LOOK_FIRST_S, LOOK_SECOND_S, LOOK_TURN_RATE, STEP_START_RAD, STEP_STOP_RAD, STOP_DISTANCE_M, TURN_RATE,
+  DRIVE_TURN_RATE, GO_STOP_DISTANCE_M, LOOK_ANGLE_RAD, LOOK_FIRST_S, LOOK_SECOND_S, LOOK_TURN_RATE, STEP_START_RAD, STEP_STOP_RAD, STOP_DISTANCE_M, TURN_RATE,
   WALK_SPEED_MULT, WALK_UNITS_PER_SEC,
 } from '../config';
 import type { Duck } from './duck';
-import { lookAroundYaw, stepToward, turnToward, wrapPi } from './motion';
+import { driveStep, lookAroundYaw, stepToward, turnToward, wrapPi } from './motion';
 
-/** walk = coming to the player, go = walking to a tapped spot. Both use the Walk clip. */
-export type DuckState = 'idle' | 'walk' | 'go' | 'dance';
-const CLIP: Record<DuckState, string> = { idle: 'Idle', walk: 'Walk', go: 'Walk', dance: 'Dance' };
+/** walk = coming to the player, go = walking to a tapped spot, drive = steered with the joystick. All three use the Walk clip. */
+export type DuckState = 'idle' | 'walk' | 'go' | 'dance' | 'drive';
+const CLIP: Record<DuckState, string> = { idle: 'Idle', walk: 'Walk', go: 'Walk', dance: 'Dance', drive: 'Walk' };
 const WATCH_TURN_RATE = 2; // rad/s: slowly keeps facing the player while idle or dancing
 
 /** Idle -> come -> Walk -> Idle;  Idle -> tap -> Go -> Idle;  Idle -> dance -> Dance -> Idle. After a walk it looks around, then faces the player. */
@@ -19,6 +19,10 @@ export class DuckBehavior {
   private look: { base: number; side: 1 | -1; t: number } | null = null;
   /** Idle but turning on the spot: the feet step (Walk clip) so it does not slide round like a turntable. */
   private stepping = false;
+  /** Joystick direction on the floor (x, z), set every frame by `drive`. */
+  private input = new THREE.Vector2();
+  /** False after joystick driving: the duck stays facing the way it went instead of turning back to the player. */
+  private watching = true;
 
   constructor(private duck: Duck, private onState: (s: DuckState, prev: DuckState) => void) {
     duck.setTimeScale(CLIP.walk, WALK_SPEED_MULT);
@@ -31,6 +35,7 @@ export class DuckBehavior {
     const prev = this.state;
     this.state = next;
     this.stepping = false;
+    this.watching = !(next === 'idle' && prev === 'drive');
     // Arriving (not just being placed, not after a dance) starts a look around; any other change cancels it.
     this.look = next === 'idle' && (prev === 'walk' || prev === 'go')
       ? { base: this.duck.root.rotation.y, side: Math.random() < 0.5 ? 1 : -1, t: 0 }
@@ -45,11 +50,26 @@ export class DuckBehavior {
     this.setState('go');
   }
   dance() { if (this.state !== 'dance') this.setState('dance'); }
+  /** Steer with the joystick: (`dx`, `dz`) is the world direction on the floor, as long as the stick is pushed (0..1). Call every frame while held. */
+  drive(dx: number, dz: number) {
+    this.input.set(dx, dz);
+    if (this.state !== 'drive') this.setState('drive');
+  }
+  /** The stick was released (or sits in its dead zone). Only ends joystick driving, never a walk the duck was sent on. */
+  stopDrive() { if (this.state === 'drive') this.setState('idle'); }
 
   /** `player` is the camera position in world space. */
   update(dt: number, player: THREE.Vector3) {
     const root = this.duck.root;
-    if (this.state === 'walk' || this.state === 'go') {
+    if (this.state === 'drive') {
+      const speed = WALK_UNITS_PER_SEC * WALK_SPEED_MULT * root.scale.x;
+      const s = driveStep(root.position.x, root.position.z, root.rotation.y, this.input.x, this.input.y, dt, speed, DRIVE_TURN_RATE);
+      root.position.x = s.x;
+      root.position.z = s.z;
+      root.rotation.y = s.yaw;
+    } else if (this.state === 'idle' && !this.watching) {
+      // stopped by the joystick: stay as it is
+    } else if (this.state === 'walk' || this.state === 'go') {
       const speed = WALK_UNITS_PER_SEC * WALK_SPEED_MULT * root.scale.x;
       const toPlayer = this.state === 'walk';
       const tx = toPlayer ? player.x : this.goal.x;

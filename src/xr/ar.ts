@@ -54,9 +54,9 @@ export class ArController {
     this.reticle = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.reticle.matrixAutoUpdate = false;
     this.reticle.visible = false;
-    // Taps on overlay buttons must not count as a placement or a move. Taps on empty overlay area still do.
+    // Taps on overlay buttons and the joystick must not count as a placement or a move. Taps on empty overlay area still do.
     overlay.addEventListener('beforexrselect', (e) => {
-      if ((e.target as HTMLElement | null)?.closest('button')) e.preventDefault();
+      if ((e.target as HTMLElement | null)?.closest('button, .stick')) e.preventDefault();
     });
   }
 
@@ -133,6 +133,14 @@ export class ArController {
   /** Player (camera) position in world space. Only meaningful while a session is running. */
   cameraPosition(out = new THREE.Vector3()): THREE.Vector3 {
     return out.setFromMatrixPosition(this.renderer.xr.getCamera().matrixWorld);
+  }
+
+  /** The camera's forward and up axes in world space (unit vectors). Only meaningful while a session is running. */
+  cameraAxes(forward = new THREE.Vector3(), up = new THREE.Vector3()) {
+    const m = this.renderer.xr.getCamera().matrixWorld;
+    forward.setFromMatrixColumn(m, 2).negate().normalize();
+    up.setFromMatrixColumn(m, 1).normalize();
+    return { forward, up };
   }
 
   /** Call once per rendered frame. */

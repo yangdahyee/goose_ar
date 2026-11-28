@@ -28,3 +28,7 @@ export const MAX_TAP_DISTANCE_M = 6;    // ignore taps whose floor hit is farthe
 // Looking for the floor: after this many seconds without one, the card shows a second tip, then offers "그냥 놓기".
 export const SCAN_SECOND_TIP_S = 4;
 export const PLACE_ANYWAY_S = 8;
+
+// Joystick driving (the stick on the left of the AR screen)
+export const DRIVE_TURN_RATE = 7;       // rad/s: snappier than the walk-to-a-spot turn, so the stick feels direct
+export const STICK_DEADZONE = 0.15;     // fraction of the stick's travel that is ignored
