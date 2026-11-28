@@ -6,12 +6,14 @@ import { loadDuck, type Duck } from './duck/duck';
 import { applyGlassLook, downgradeToStandard, LIGHTING, LOOKS, MODEL_FILE, type Look } from './duck/looks';
 import { ShadowRig } from './duck/shadow';
 import { Diag } from './ui/diag';
+import { Joystick } from './ui/joystick';
 import { LookPicker } from './ui/picker';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ArController, DOM_OVERLAY_UNSUPPORTED, isArSupported } from './xr/ar';
 import { browserAdvice } from './xr/browser';
 import { TargetMarker } from './xr/marker';
-import { rayPlaneHit, yawToward } from './xr/placement';
+import { floorHeading, rayPlaneHit, yawToward } from './xr/placement';
+import { stickToWorld } from './duck/motion';
 
 // Debug params: ?clip=Walk&t=0.2 freezes a pose, ?cam=side looks from the side.
 const params = new URLSearchParams(location.search);
@@ -21,7 +23,12 @@ const hint = $('hint'), replaceBtn = $<HTMLButtonElement>('replace'), startBtn =
 const coach = $('coach'), scrim = $('scrim');
 const comeBtn = $<HTMLButtonElement>('come'), danceBtn = $<HTMLButtonElement>('dance');
 const photoBtn = $<HTMLButtonElement>('photo'), showUiBtn = $<HTMLButtonElement>('show-ui');
-const setPlacedUi = (placed: boolean) => { comeBtn.hidden = danceBtn.hidden = replaceBtn.hidden = photoBtn.hidden = !placed; };
+const stickEl = $('stick');
+const stick = new Joystick(stickEl);
+const setPlacedUi = (placed: boolean) => {
+  comeBtn.hidden = danceBtn.hidden = replaceBtn.hidden = photoBtn.hidden = stickEl.hidden = !placed;
+  if (!placed) stick.reset();
+};
 // Photo mode hides every overlay element so a phone screenshot or screen recording is clean.
 // The destination ring lives in the 3D scene, not the overlay, so it has to be hidden separately.
 const setPhotoMode = (on: boolean) => { overlay.classList.toggle('photo', on); marker.setSuppressed(on); };
@@ -177,6 +184,8 @@ scene.add(marker.mesh);
 const onDuckState = (owner: Look) => (s: DuckState, prev: DuckState) => {
   comeBtn.classList.toggle('busy', s === 'walk');
   if (s !== 'go') marker.hide();
+  // Joystick driving has no caption: the duck walking is the feedback, and one per start/stop would flash constantly.
+  if (s === 'drive' || (s === 'idle' && prev === 'drive')) return;
   if (ducks[owner]?.root.visible) { const [text, tone] = captionFor(s, prev); showCaption(text, tone, CAPTION_MS); }
 };
 const loading: Partial<Record<Look, Promise<Duck>>> = {};
@@ -448,6 +457,16 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+// Joystick: up on the stick walks away from the player along the floor, whichever way the phone points.
+const camFwd = new THREE.Vector3(), camUp = new THREE.Vector3(), heading = new THREE.Vector3();
+function steerWithStick() {
+  if (stick.x === 0 && stick.y === 0) { behavior.stopDrive(); return; }
+  const axes = ar.cameraAxes(camFwd, camUp);
+  floorHeading(axes.forward, axes.up, heading);
+  const d = stickToWorld(stick.x, stick.y, heading.x, heading.z);
+  behavior.drive(d.x, d.z);
+}
+
 const clock = new THREE.Clock();
 let fpsFrames = 0, fpsSince = performance.now(), fps = 0;
 renderer.setAnimationLoop((_time, frame) => {
@@ -490,7 +509,10 @@ renderer.setAnimationLoop((_time, frame) => {
     diag.tick(now);
   }
   marker.update(clock.elapsedTime);
-  if (renderer.xr.isPresenting && duck.root.visible) behavior.update(dt, ar.cameraPosition(player));
+  if (renderer.xr.isPresenting && duck.root.visible) {
+    steerWithStick();
+    behavior.update(dt, ar.cameraPosition(player));
+  }
   if (!renderer.xr.isPresenting) controls.update();
   renderer.render(scene, camera);
 });
