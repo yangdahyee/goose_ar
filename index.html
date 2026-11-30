@@ -118,6 +118,12 @@
       #hint.show { opacity: 1; transform: none; }
       #hint::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px;
         background: var(--dot, #fff); box-shadow: 0 0 8px var(--dot, #fff); }
+      /* tracking lost: a second line of the same text-only style, under the caption, so the two never overwrite each other */
+      #lost { position: absolute; top: calc(max(20px, env(safe-area-inset-top)) + 100px); left: 16px; right: 16px; text-align: center; text-wrap: balance;
+        word-break: keep-all; font: 400 15px/1.35 var(--font-cute); color: #fff; pointer-events: none;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 2px 14px rgba(0, 0, 0, .4); }
+      #lost::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px;
+        background: #ffb668; box-shadow: 0 0 8px #ffb668; }
       #hint[data-tone="walk"] { --dot: #8fc6f0; } #hint[data-tone="done"] { --dot: #9fe0b4; } #hint[data-tone="dance"] { --dot: #ffb668; }
       /* floor coach, shown only while no surface is found yet */
       #coach { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(310px, 84%); box-sizing: border-box;
@@ -204,6 +210,7 @@
     <div id="overlay" hidden>
       <div id="scrim"></div>
       <div id="hint" data-tone="info" role="status" aria-live="polite"></div>
+      <div id="lost" role="status" hidden>폰이 위치를 놓쳤어요. 밝은 곳에서 천천히 움직여 보세요<br />그동안 오리가 어긋나 보일 수 있어요</div>
       <div id="coach" hidden><span id="coach-text">폰을 천천히 움직여서<br />바닥을 찾아 보세요</span>
         <button id="place-anyway" class="glass" hidden>그냥 놓기</button><small>나가려면 뒤로 가기</small></div>
       <div class="rail">

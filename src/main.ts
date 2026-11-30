@@ -23,6 +23,7 @@ const hint = $('hint'), replaceBtn = $<HTMLButtonElement>('replace'), startBtn =
 const coach = $('coach'), scrim = $('scrim');
 const comeBtn = $<HTMLButtonElement>('come'), danceBtn = $<HTMLButtonElement>('dance');
 const photoBtn = $<HTMLButtonElement>('photo'), showUiBtn = $<HTMLButtonElement>('show-ui');
+const lostEl = $('lost');
 const stickEl = $('stick');
 const stick = new Joystick(stickEl);
 const setPlacedUi = (placed: boolean) => {
@@ -144,6 +145,22 @@ function hideCaption() {
   scrim.classList.remove('show');
 }
 const CAPTION_MS = 2200;
+const OFFSCREEN_TIP = '오리가 화면 밖에 있어요. 폰을 돌려 찾거나 "다시 놓기"를 눌러 주세요';
+
+// Is the duck inside what the camera sees? null when there is no XR camera yet. The "placed" and "arrived" captions only know
+// the duck's state, not that it can be seen: a wrong surface (wall, ceiling), a drifting estimate or lost tracking can all
+// leave it somewhere off screen, and then "도착했어요" with no duck on screen looks like a bug.
+const viewFrustum = new THREE.Frustum(), viewProj = new THREE.Matrix4(), viewInv = new THREE.Matrix4(), probe = new THREE.Vector3();
+function duckInView(): boolean | null {
+  const view = renderer.xr.getCamera().cameras[0];
+  if (!view) return null;
+  viewProj.multiplyMatrices(view.projectionMatrix, viewInv.copy(view.matrixWorld).invert());
+  probe.copy(duck.root.position).y += DUCK_HEIGHT_M / 3;
+  return viewFrustum.setFromProjectionMatrix(viewProj).containsPoint(probe);
+}
+let placeCheckAt = 0;   // when to check that a freshly placed duck is on screen (0 = no check pending)
+let trackingLost = false;
+const updateLostBanner = () => { lostEl.hidden = !trackingLost || ar.isPlacing; };
 
 // While no floor is found, the card's tip changes the longer it takes, and after a while a last-resort button appears.
 const coachText = $('coach-text'), placeAnywayBtn = $<HTMLButtonElement>('place-anyway');
@@ -186,7 +203,12 @@ const onDuckState = (owner: Look) => (s: DuckState, prev: DuckState) => {
   if (s !== 'go') marker.hide();
   // Joystick driving has no caption: the duck walking is the feedback, and one per start/stop would flash constantly.
   if (s === 'drive' || (s === 'idle' && prev === 'drive')) return;
-  if (ducks[owner]?.root.visible) { const [text, tone] = captionFor(s, prev); showCaption(text, tone, CAPTION_MS); }
+  if (ducks[owner]?.root.visible) {
+    const arrived = s === 'idle' && (prev === 'walk' || prev === 'go');
+    if (arrived && duckInView() === false) { showCaption(OFFSCREEN_TIP, 'info', 5000); return; }
+    const [text, tone] = captionFor(s, prev);
+    showCaption(text, tone, CAPTION_MS);
+  }
 };
 const loading: Partial<Record<Look, Promise<Duck>>> = {};
 let physicalBroken = false;   // set when the GPU could not compile the glass material
@@ -331,12 +353,18 @@ const ar = new ArController(renderer, overlay, {
     marker.hide();
     hideCaption();
     showCoach(true, true);        // until the first surface is found
+    trackingLost = false;
+    placeCheckAt = 0;
+    updateLostBanner();
     if (diag) { ar.collectStats = true; diag.mount(overlay); diag.log('AR session started'); }
   },
   onEnd() {
     if (diag) { diag.mount(document.body); diag.log('AR session ended'); }
     hideCaption();
     showCoach(false);
+    trackingLost = false;
+    placeCheckAt = 0;
+    updateLostBanner();
     marker.hide();                // the destination ring belongs to the AR session's coordinates
     behavior.setState('idle');    // do not leave the duck "walking" in the plain viewer
     restoreViewerCamera();
@@ -361,6 +389,11 @@ const ar = new ArController(renderer, overlay, {
     if (found) showCaption('탭해서 오리를 놓으세요');   // stays until the duck is placed
     else hideCaption();
   },
+  onTracking(lost) {
+    trackingLost = lost;
+    diag?.log(lost ? 'tracking lost' : 'tracking back');
+    updateLostBanner();
+  },
   onPlace(position, cam, estimated) {
     diag?.log(`onPlace${estimated ? ' (estimated)' : ''} at ${position.toArray().map((v) => v.toFixed(2)).join(',')}`);
     duck.root.position.copy(position);
@@ -369,6 +402,8 @@ const ar = new ArController(renderer, overlay, {
     showCoach(false);
     behavior.setState('idle');      // its caption: "오리를 놓았어요"
     setPlacedUi(true);
+    updateLostBanner();
+    placeCheckAt = performance.now() + 1200;   // give the caption and the first frames a moment, then make sure it is on screen
     if (estimated) showCaption('바닥 높이를 추정해서 놓았어요. 어긋나면 "다시 놓기"를 눌러 주세요', 'info', 4500);
   },
 });
@@ -381,12 +416,14 @@ function resetTransient() {
   behavior.setState('idle');     // also hides the ring through onDuckState
   marker.hide();
   hideCaption();
+  placeCheckAt = 0;
 }
 replaceBtn.onclick = () => {
   resetTransient();
   setPlacedUi(false);
   showCoach(true, true);
   ar.startPlacing();
+  updateLostBanner();
 };
 photoBtn.onclick = () => setPhotoMode(true);
 showUiBtn.onclick = () => setPhotoMode(false);
@@ -512,6 +549,10 @@ renderer.setAnimationLoop((_time, frame) => {
   if (renderer.xr.isPresenting && duck.root.visible) {
     steerWithStick();
     behavior.update(dt, ar.cameraPosition(player));
+    if (placeCheckAt && performance.now() >= placeCheckAt) {
+      placeCheckAt = 0;
+      if (duckInView() === false) showCaption(OFFSCREEN_TIP, 'info', 5000);
+    }
   }
   if (!renderer.xr.isPresenting) controls.update();
   renderer.render(scene, camera);
