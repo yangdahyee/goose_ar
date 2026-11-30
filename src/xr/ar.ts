@@ -21,6 +21,8 @@ export interface ArHandlers {
   onMove(origin: THREE.Vector3, direction: THREE.Vector3): void;
   /** The reticle found (or lost) a surface. */
   onSurface(found: boolean): void;
+  /** The phone lost track of where it is (for over a second), or found it again. While lost, everything placed drifts or jumps. */
+  onTracking(lost: boolean): void;
 }
 
 /** Numbers for the ?diag panel. Only collected when `collectStats` is on. */
@@ -42,6 +44,8 @@ export class ArController {
   private hitSource?: XRHitTestSource;
   private hasSurface = false;
   private placing = true;
+  private lostSince = 0;
+  private lostShown = false;
   collectStats = false;
   readonly stats: ArStats = { frames: 0, hitRaw: 0, hitUp: 0, bestUp: -2, poseOk: false, emulated: false, features: '-', domOverlay: '-' };
 
@@ -143,8 +147,23 @@ export class ArController {
     return { forward, up };
   }
 
+  /** No pose, or a guessed position, for more than a second counts as "tracking lost". */
+  private checkTracking(frame: XRFrame) {
+    const space = this.renderer.xr.getReferenceSpace();
+    const pose = space ? frame.getViewerPose(space) : null;
+    if (pose && !pose.emulatedPosition) {
+      this.lostSince = 0;
+      if (this.lostShown) { this.lostShown = false; this.handlers.onTracking(false); }
+      return;
+    }
+    const now = performance.now();
+    this.lostSince ||= now;
+    if (!this.lostShown && now - this.lostSince > 1000) { this.lostShown = true; this.handlers.onTracking(true); }
+  }
+
   /** Call once per rendered frame. */
   update(frame?: XRFrame) {
+    if (frame) this.checkTracking(frame);
     if (this.collectStats && frame) {
       const sp = this.renderer.xr.getReferenceSpace();
       const vp = sp ? frame.getViewerPose(sp) : null;
@@ -212,6 +231,8 @@ export class ArController {
     this.hasSurface = false;
     this.reticle.visible = false;
     this.overlay.hidden = true;
+    this.lostSince = 0;
+    this.lostShown = false;
     this.handlers.onEnd();
   };
 }
