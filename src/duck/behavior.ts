@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  DRIVE_TURN_RATE, GO_STOP_DISTANCE_M, LOOK_ANGLE_RAD, LOOK_FIRST_S, LOOK_SECOND_S, LOOK_TURN_RATE, STEP_START_RAD, STEP_STOP_RAD, STOP_DISTANCE_M, TURN_RATE,
+  DRIVE_BOOST_RATE, DRIVE_FAST_AT, DRIVE_FAST_MULT, DRIVE_TURN_RATE, GO_STOP_DISTANCE_M, LOOK_ANGLE_RAD, LOOK_FIRST_S, LOOK_SECOND_S, LOOK_TURN_RATE, STEP_START_RAD, STEP_STOP_RAD, STOP_DISTANCE_M, TURN_RATE,
   WALK_SPEED_MULT, WALK_UNITS_PER_SEC,
 } from '../config';
 import type { Duck } from './duck';
@@ -23,6 +23,8 @@ export class DuckBehavior {
   private input = new THREE.Vector2();
   /** False after joystick driving: the duck stays facing the way it went instead of turning back to the player. */
   private watching = true;
+  /** Speed factor while driving: eases from 1 (normal) up to DRIVE_FAST_MULT when the stick is pulled all the way out. */
+  private boost = 1;
 
   constructor(private duck: Duck, private onState: (s: DuckState, prev: DuckState) => void) {
     duck.setTimeScale(CLIP.walk, WALK_SPEED_MULT);
@@ -35,6 +37,7 @@ export class DuckBehavior {
     const prev = this.state;
     this.state = next;
     this.stepping = false;
+    this.setBoost(1);
     this.watching = !(next === 'idle' && prev === 'drive');
     // Arriving (not just being placed, not after a dance) starts a look around; any other change cancels it.
     this.look = next === 'idle' && (prev === 'walk' || prev === 'go')
@@ -42,6 +45,13 @@ export class DuckBehavior {
       : null;
     this.duck.play(CLIP[next]);
     this.onState(next, prev);
+  }
+
+  /** Speed up (or slow down) the Walk clip together with the ground speed, so the feet match at any boost. */
+  private setBoost(b: number) {
+    if (b === this.boost) return;
+    this.boost = b;
+    this.duck.setTimeScale(CLIP.walk, WALK_SPEED_MULT * b);
   }
 
   callToMe() { this.setState('walk'); }
@@ -62,7 +72,10 @@ export class DuckBehavior {
   update(dt: number, player: THREE.Vector3) {
     const root = this.duck.root;
     if (this.state === 'drive') {
-      const speed = WALK_UNITS_PER_SEC * WALK_SPEED_MULT * root.scale.x;
+      const target = Math.hypot(this.input.x, this.input.y) >= DRIVE_FAST_AT ? DRIVE_FAST_MULT : 1;
+      const step = DRIVE_BOOST_RATE * dt;
+      this.setBoost(this.boost + Math.min(step, Math.max(-step, target - this.boost)));
+      const speed = WALK_UNITS_PER_SEC * WALK_SPEED_MULT * this.boost * root.scale.x;
       const s = driveStep(root.position.x, root.position.z, root.rotation.y, this.input.x, this.input.y, dt, speed, DRIVE_TURN_RATE);
       root.position.x = s.x;
       root.position.z = s.z;

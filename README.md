@@ -22,14 +22,14 @@ npm run dev        # http://localhost:5173
 - **이리 와**: 오리가 내 쪽으로 몸을 돌리고 걸어와서 `STOP_DISTANCE_M`(0.5m) 앞에서 멈춘다. 오는 중에도 내가 움직이면 계속 따라온다.
 - 안내 문구는 유리 상자 없이 글자와 상태 점으로만 잠깐 보인다(걷는 중 하늘색, 도착 민트, 춤 주황). 바닥을 찾는 동안에는 가운데에 안내 카드가 뜬다.
 - **바닥을 탭**: 오리가 이미 놓여 있으면, 탭한 곳으로 걸어간다. 도착할 곳에는 주황색 링이 표시되고, 걷는 도중 다시 탭하면 목적지가 바뀐다. 벽이나 하늘을 탭하면 무시한다. (오리가 서 있는 바닥 높이의 평면과 터치 방향이 만나는 점으로 계산하므로 평평한 바닥에서 정확하다.)
-- **조이스틱**(왼쪽 아래): 누른 채로 밀면 오리가 그 방향으로 걷는다. 위로 밀면 **폰이 보는 쪽으로** 멀어지고, 아래는 내 쪽으로, 좌우는 내 기준 좌우다. 폰을 돌리면 방향도 같이 돈다. 놓으면 서고, 가던 방향을 그대로 본다(나를 돌아보지 않는다). 걷는 속도는 늘 일정해서 발이 미끄러지지 않는다. 조이스틱을 쥔 동안에는 "이리 와"나 바닥 탭보다 조이스틱이 우선한다. (`src/ui/joystick.ts`, 방향 계산은 `src/duck/motion.ts`의 `stickToWorld`, `driveStep`과 `src/xr/placement.ts`의 `floorHeading`)
+- **조이스틱**(왼쪽 아래): 누른 채로 밀면 오리가 그 방향으로 걷는다. 위로 밀면 **폰이 보는 쪽으로** 멀어지고, 아래는 내 쪽으로, 좌우는 내 기준 좌우다. 폰을 돌리면 방향도 같이 돈다. 놓으면 서고, 가던 방향을 그대로 본다(나를 돌아보지 않는다). 스틱을 **끝까지 당기면** 더 빠르게 걷는다(걷기 애니메이션도 같은 비율로 빨라져서 발은 미끄러지지 않는다). 조이스틱을 쥔 동안에는 "이리 와"나 바닥 탭보다 조이스틱이 우선한다. (`src/ui/joystick.ts`, 방향 계산은 `src/duck/motion.ts`의 `stickToWorld`, `driveStep`과 `src/xr/placement.ts`의 `floorHeading`)
 - **춤 춰**: 춤을 한 번 추고 Idle로 돌아간다.
 - 멈춰 있을 때와 춤출 때는 천천히 나를 바라본다.
 
 - **촬영 모드**: 버튼과 안내 문구를 전부 숨긴다. 이 상태에서 폰의 화면 캡처나 화면 녹화로 오리와 함께 찍는다. 오른쪽 아래의 흐린 `UI` 버튼으로 복구한다.
 - 오리 발밑에 부드러운 그림자가 생겨서 바닥에 서 있는 것처럼 보인다 (`src/duck/shadow.ts`).
 
-걷기 튜닝은 `src/config.ts`: `DRIVE_TURN_RATE`(조이스틱 방향 전환 속도), `STICK_DEADZONE`(스틱 무시 구간), `WALK_SPEED_MULT`(걸음 빠르기, 속도도 같이 올라가서 발은 미끄러지지 않음), `STOP_DISTANCE_M`, `GO_STOP_DISTANCE_M`, `MAX_TAP_DISTANCE_M`, `TURN_RATE`.
+걷기 튜닝은 `src/config.ts`: `DRIVE_TURN_RATE`(조이스틱 방향 전환 속도), `STICK_DEADZONE`(스틱 무시 구간), `DRIVE_FAST_AT`/`DRIVE_FAST_MULT`/`DRIVE_BOOST_RATE`(스틱을 끝까지 당겼을 때 빠르게 걷는 기준, 배율, 전환 속도), `WALK_SPEED_MULT`(걸음 빠르기, 속도도 같이 올라가서 발은 미끄러지지 않음), `STOP_DISTANCE_M`, `GO_STOP_DISTANCE_M`, `MAX_TAP_DISTANCE_M`, `TURN_RATE`.
 
 - 필요 조건: ARCore 지원 폰 + Chrome (Google Play Services for AR 설치)
 - 오리 크기는 `src/config.ts`의 `DUCK_HEIGHT_M`(기본 0.3m)

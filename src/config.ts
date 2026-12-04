@@ -32,3 +32,8 @@ export const PLACE_ANYWAY_S = 8;
 // Joystick driving (the stick on the left of the AR screen)
 export const DRIVE_TURN_RATE = 7;       // rad/s: snappier than the walk-to-a-spot turn, so the stick feels direct
 export const STICK_DEADZONE = 0.15;     // fraction of the stick's travel that is ignored
+// Pulling the stick (almost) all the way out makes the duck walk faster. The Walk clip plays faster by the same factor,
+// so the feet still do not slide.
+export const DRIVE_FAST_AT = 0.9;       // stick pull (0..1, after the dead zone) from which it walks fast
+export const DRIVE_FAST_MULT = 1.6;     // fast walk = this times the normal drive speed
+export const DRIVE_BOOST_RATE = 3;      // per second: how quickly the speed eases between normal and fast (no jerk)
